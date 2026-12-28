@@ -2,25 +2,40 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><title>Peakcut auto clipper</title>
 <meta name="claude:search" content="A free video clipping tool. Pick a video, choose a clip length, and it finds the loudest moments and cuts them into MP4 clips on your device. Shows a loudness waveform with the chosen clips highlighted. An auto clipper or highlight cutter.">
 <style>
-:root{--bg:#eef0ff;--card:#fff;--ink:#17153a;--mute:#5d5a80;--acc:#4b36e8;--on:#fff;--hot:#ffb000;box-sizing:border-box;color-scheme:light;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121029;--card:#1d1a3d;--ink:#f0efff;--mute:#aaa6d0;--acc:#8b7bff;--on:#121029;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#121029;--card:#1d1a3d;--ink:#f0efff;--mute:#aaa6d0;--acc:#8b7bff;--on:#121029;color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:640px;margin:auto;padding:24px 16px}h1{font-size:2.6rem;line-height:1;margin:0 0 8px;font-weight:900;letter-spacing:-.03em}p{color:var(--mute);margin:0 0 16px}
-label{display:block;margin:0 0 14px;font-weight:600}select,input[type=file]{display:block;width:100%;margin-top:6px;padding:12px;font:inherit;background:var(--card);color:var(--ink);border:2px solid var(--acc);border-radius:10px}
-button{font:inherit;font-weight:700;background:var(--acc);color:var(--on);border:0;border-radius:10px;padding:12px 18px;cursor:pointer}button:disabled{opacity:.45}
-#go{width:100%}canvas{width:100%;height:96px;margin-top:20px}#status{margin-top:12px;color:var(--ink)}
-article{background:var(--card);border-radius:14px;padding:12px;margin-top:16px}video{width:100%;max-height:60vh;background:#000;border-radius:8px}
+:root{--bg:#f5f5fb;--card:#fff;--ink:#14122b;--mute:#66637f;--line:#dddbea;--acc:#5b3df5;--hot:#f59e0b;box-sizing:border-box;color-scheme:light;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0c17;--card:#17152a;--ink:#f2f1fa;--mute:#a19ebb;--line:#2c2947;--acc:#8a72ff;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main,.wrap{max-width:640px;margin:auto;padding:16px}header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.brand{font-weight:900;font-size:1.4rem;letter-spacing:-.02em}.brand::before{content:'▮▮▮';color:var(--hot);font-size:.8rem;margin-right:8px}
+h1{font-size:2rem;line-height:1.15;margin:24px 0 8px;letter-spacing:-.03em}p{color:var(--mute);margin:0 0 16px}
+.card,article{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}
+label{display:block;margin:0 0 12px;font-weight:600;font-size:.9rem}select,input{display:block;width:100%;margin-top:6px;padding:12px;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px}
+button{font:inherit;font-weight:700;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px 18px;cursor:pointer}button:disabled{opacity:.45}
+.wide{width:100%}.link{background:none;color:var(--acc);padding:8px 4px}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+canvas{width:100%;height:96px;margin-top:20px}#status,#msg{margin-top:12px}video{width:100%;max-height:60vh;background:#000;border-radius:10px}
 article div{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
-</style></head><body><main>
-<h1>Peakcut</h1><p>Cuts the most lively moments of your video into clips. Your video stays on this device.</p>
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stats b{display:block;font-size:1.6rem}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+</style></head><body><section id="auth" class="wrap" hidden>
+<div class="brand">Peakcut</div><h1 id="title">Create your account</h1><p>Turn long videos into short clips. Your videos stay on your device.</p>
+<form id="form" class="card">
+<label id="nameRow">Name<input id="name" autocomplete="name"></label>
+<label>Email<input id="email" type="email" autocomplete="email" required></label>
+<label id="passRow">Password (6 or more characters)<input id="pass" type="password" minlength="6"></label>
+<button class="wide" id="submit">Create account</button><div id="msg" role="status"></div>
+<button type="button" class="link" id="swap">I already have an account</button><button type="button" class="link" id="forgot">Forgot password?</button>
+<p>We store your name, email and how many clips you cut, so the app owner can see usage.</p>
+</form></section>
+<main id="app" hidden>
+<header><div class="brand">Peakcut</div><div><button class="link" id="dash" hidden>Dashboard</button><button class="link" id="logout" hidden>Log out</button></div></header>
+<section id="admin" class="card" hidden></section>
+<h1>Find your best moments</h1><p>Your video stays on this device.</p><div class="card">
 <label>Video<input type="file" id="file" accept="video/*"></label>
 <label>Clip length<select id="len"><option value="20">20 seconds</option><option value="30" selected>30 seconds</option><option value="40">40 seconds</option></select></label>
 <label>How many clips<select id="count"><option>3</option><option selected>5</option><option>8</option><option>12</option><option>20</option><option>30</option><option>50</option><option value="999">As many highlights as fit</option><option value="all">The whole video, start to end</option></select></label>
 <label>Shape<select id="shape"><option value="">Same as the video</option><option value="v">Vertical 9:16, centre crop (slower)</option></select></label>
-<label>Captions<select id="cap"><option value="">Off</option><option value="pop">Big words, one or two at a time</option><option value="line">Full line at the bottom</option></select></label>
-<button id="go">Cut my clips</button>
-<div id="status" role="status"></div><canvas id="wave" width="1200" height="192" hidden></canvas><button id="all" hidden style="width:100%;margin-top:12px">Save all clips</button><section id="out"></section>
+<button id="go" class="wide">Cut my clips</button></div>
+<div id="status" role="status"></div><canvas id="wave" width="1200" height="192" hidden></canvas><button id="all" class="wide" hidden style="margin-top:12px">Save all clips</button><section id="out"></section>
 </main>
 <script>/*!
  * Copyright (c) 2025-present, Vanilagy and contributors
@@ -139,20 +154,17 @@ const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let dl=null,urls=[];
 if(window.claude)window.claude.use('downloads').then(d=>dl=d);
 const open=f=>new Mediabunny.Input({source:new Mediabunny.BlobSource(f),formats:Mediabunny.ALL_FORMATS});
-async function loudness(input,keep){
+async function loudness(input){
   const track=await input.getPrimaryAudioTrack();
   if(!track)throw new Error('This video has no sound, so there are no loud moments to find.');
   if(!await track.canDecode())throw new Error('This browser can’t read the video’s sound. Try Chrome, or an MP4 file.');
   const dur=await input.computeDuration(),sum=[],n=[];
-  const pcm=keep?new Float32Array(Math.ceil(dur*16000)):null;
   for await(const {buffer,timestamp} of new Mediabunny.AudioBufferSink(track).buffers()){
     const d=buffer.getChannelData(0);
-    if(pcm){const r=buffer.sampleRate;
-      for(let i=Math.max(0,Math.ceil(timestamp*16000));i<pcm.length;i++){const j=Math.floor((i/16000-timestamp)*r);if(j>=d.length)break;if(j>=0)pcm[i]=d[j]}}
     for(let i=0;i<d.length;i+=8){const k=Math.max(0,Math.floor((timestamp+i/buffer.sampleRate)*2));sum[k]=(sum[k]||0)+d[i]*d[i];n[k]=(n[k]||0)+1}
     say('Listening… '+Math.min(100,Math.round(timestamp/dur*100))+'%');
   }
-  return {dur,pcm,level:Array.from({length:Math.ceil(dur*2)},(_,i)=>n[i]?Math.sqrt(sum[i]/n[i]):0)};
+  return {dur,level:Array.from({length:Math.ceil(dur*2)},(_,i)=>n[i]?Math.sqrt(sum[i]/n[i]):0)};
 }
 const KINDS=['Loud moment','Attention grabber','Nonstop energy'];
 function score(level,s,w,mid){
@@ -191,49 +203,10 @@ function draw(level,dur,clips){
     const v=level.slice(a,b).reduce((p,q)=>Math.max(p,q),0)/max,t=x/200*dur;
     g.fillStyle=css.getPropertyValue(clips.some(k=>t>=k.start&&t<k.end)?'--hot':'--mute');g.fillRect(x*6,96-v*92,4,Math.max(4,v*184))}
 }
-let ear=null;
-async function loadEar(){
-  if(ear)return ear;
-  const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/dist/transformers.min.js');
-  T.env.allowLocalModels=false;
-  return ear=await T.pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en_timestamped',{device:'wasm',dtype:'q8',
-    progress_callback:p=>{if(p.status==='progress'&&/onnx$/.test(p.file))say('Getting the caption model… '+Math.round(p.progress)+'%')}});
-}
-async function words(all,clip){
-  const pcm=all.slice(Math.floor(clip.start*16000),Math.ceil(clip.end*16000));
-  const out=await ear(pcm,{return_timestamps:'word',chunk_length_s:30,stride_length_s:5});
-  return out.chunks.map(c=>({text:c.text.trim(),start:c.timestamp[0],end:c.timestamp[1]??c.timestamp[0]+.4})).filter(w=>w.text&&!/^[\[(]/.test(w.text));
-}
-function group(list,style){
-  const max=style==='pop'?2:6,out=[];
-  for(const w of list){const g=out[out.length-1];
-    if(g&&g.length<max&&w.start-g[g.length-1].end<.6&&!/[.?!]$/.test(g[g.length-1].text))g.push(w);else out.push([w])}
-  return out;
-}
-function captioner(list,style){
-  const groups=group(list,style),c=document.createElement('canvas'),g=c.getContext('2d');
-  return sample=>{
-    const W=sample.displayWidth,H=sample.displayHeight,t=sample.timestamp;
-    if(c.width!==W||c.height!==H){c.width=W;c.height=H}
-    sample.draw(g,0,0);
-    const now=groups.find(x=>t>=x[0].start&&t<x[x.length-1].end+.15);
-    if(!now)return c;
-    const pop=style==='pop',text=w=>pop?w.text.toUpperCase():w.text;
-    let size=Math.round(Math.min(W,H)*(pop?.11:.06));
-    const font=()=>g.font='900 '+size+'px system-ui,sans-serif';
-    font();
-    const full=()=>g.measureText(now.map(text).join(' ')).width;
-    if(full()>W*.9){size=Math.floor(size*W*.9/full());font()}
-    g.lineJoin='round';g.lineWidth=size*.22;g.strokeStyle='#000';g.textBaseline='middle';g.textAlign='left';
-    let x=(W-full())/2;const y=H*(pop?.68:.88);
-    for(const w of now){g.strokeText(text(w),x,y);g.fillStyle=pop&&t>=w.start&&t<w.end?'#ffd400':'#fff';g.fillText(text(w),x,y);x+=g.measureText(text(w)+' ').width}
-    return c;
-  };
-}
-async function cut(file,clip,vertical,onp,process){
+async function cut(file,clip,vertical,onp){
   const M=Mediabunny,target=new M.BufferTarget();
   const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target});
-  const conv=await M.Conversion.init({input:open(file),output,trim:{start:clip.start,end:clip.end},video:{...(vertical?{width:720,height:1280,fit:'cover'}:{}),...(process?{process}:{})}});
+  const conv=await M.Conversion.init({input:open(file),output,trim:{start:clip.start,end:clip.end},video:{...(vertical?{width:720,height:1280,fit:'cover'}:{})}});
   if(!conv.isValid||conv.discardedTracks.length)throw new Error('This browser can’t cut this video format. Try an MP4 file in Chrome.');
   conv.onProgress=onp;await conv.execute();
   return new Blob([target.buffer],{type:'video/mp4'});
@@ -245,7 +218,7 @@ async function save(blob,name,btn){
     else say('Saving isn’t available in this view. Sign in to Claude, or ask for the offline file.');
   }catch(e){say('The clip wasn’t saved. Tap Save to try again.')}
 }
-let made=[],noCap=false;
+let made=[];
 const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
 async function zip(files){
   const parts=[],dir=[];let off=0,size=0;
@@ -273,24 +246,56 @@ $('go').onclick=async()=>{
   $('go').disabled=true;made=[];$('all').hidden=true;$('out').textContent='';urls.forEach(URL.revokeObjectURL);urls=[];
   try{
     if(!window.VideoEncoder)throw new Error('This browser is too old for cutting video. Update it or use Chrome.');
-    say('Listening…');noCap=false;
-    const {dur,level,pcm}=await loudness(open(file),!!$('cap').value),clips=pick(level,dur,+$('len').value,$('count').value);
+    say('Listening…');
+    const {dur,level}=await loudness(open(file)),clips=pick(level,dur,+$('len').value,$('count').value);
     draw(level,dur,clips);
-    let style=$('cap').value;
-    if(style){say('Loading captions…');try{await loadEar()}catch(e){console.error(e);style='';noCap=e.message||String(e)}}
     for(let i=0;i<clips.length;i++){
       const k=clips[i],label='Cutting clip '+(i+1)+' of '+clips.length;say(label);
-      let paint;
-      if(style){say('Writing captions for clip '+(i+1)+'…');await new Promise(r=>setTimeout(r,50));paint=captioner(await words(pcm,k),style)}
-      say(label+'…');
-      const blob=await cut(file,k,$('shape').value,p=>say(label+', '+Math.round(p*100)+'%'),paint);
+      const blob=await cut(file,k,$('shape').value,p=>say(label+', '+Math.round(p*100)+'%'));
       const art=document.createElement('article'),v=document.createElement('video'),row=document.createElement('div'),t=document.createElement('span'),b=document.createElement('button');
       made.push({name:'clip-'+(i+1)+'.mp4',blob});v.preload='metadata';v.controls=true;v.playsInline=true;v.src=URL.createObjectURL(blob);urls.push(v.src);
       t.textContent=k.kind+', '+fmt(k.start)+' to '+fmt(k.end);b.textContent='Save';b.onclick=()=>save(blob,'clip-'+(i+1)+'.mp4',b);
       row.append(t,b);art.append(v,row);$('out').append(art);
     }
-    say('Done. '+clips.length+(clips.length>1?' clips are ready.':' clip is ready.')+(noCap?' No captions, because the caption model didn’t load: '+noCap:''));
+    track(made.length);say('Done. '+clips.length+(clips.length>1?' clips are ready.':' clip is ready.'));
   }catch(e){say('Stopped at “'+$('status').textContent+'” Error: '+(e.message||e))}
   $('go').disabled=false;$('all').hidden=!made.length;
 };
-</script><script>if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js')</script></body></html>
+</script><script>if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js')</script><script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-app-compat.js"></script><script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-auth-compat.js"></script><script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-firestore-compat.js"></script><script src="config.js"></script><script>
+(()=>{
+const cfg=window.PEAKCUT||{},ready=cfg.firebase&&!cfg.firebase.apiKey.startsWith('PASTE');
+let mode='up',auth,db,me=null;
+const show=id=>{$('auth').hidden=id!=='auth';$('app').hidden=id!=='app'},msg=t=>$('msg').textContent=t;
+if(!ready){show('app');say('Login isn’t set up yet. Add your Firebase settings to config.js.');return}
+if(!window.firebase||!firebase.firestore){show('auth');msg('Connect to the internet once to load login, then reopen.');return}
+firebase.initializeApp(cfg.firebase);auth=firebase.auth();db=firebase.firestore();db.enablePersistence().catch(()=>{});
+const now=()=>firebase.firestore.FieldValue.serverTimestamp();
+const put=data=>db.collection('users').doc(me.uid).set({email:me.email,lastSeen:now(),...data},{merge:true}).catch(console.error);
+window.track=n=>{if(me&&n){const inc=firebase.firestore.FieldValue.increment;put({runs:inc(1),clips:inc(n)})}};
+function setMode(m){mode=m;msg('');const up=m==='up';
+  $('title').textContent=up?'Create your account':'Welcome back';$('submit').textContent=up?'Create account':'Log in';
+  $('swap').textContent=up?'I already have an account':'Create a new account';$('nameRow').hidden=!up}
+$('swap').onclick=()=>setMode(mode==='up'?'in':'up');
+$('forgot').onclick=async()=>{const e=$('email').value.trim();if(!e)return msg('Type your email first, then tap Forgot password.');
+  try{await auth.sendPasswordResetEmail(e);msg('If that email has an account, a reset link is on its way. Check spam too.')}catch(x){msg(x.message)}};
+$('form').onsubmit=async ev=>{ev.preventDefault();const e=$('email').value.trim(),p=$('pass').value,n=$('name').value.trim();
+  if(p.length<6)return msg('Use a password of 6 or more characters.');
+  $('submit').disabled=true;msg('Please wait…');
+  try{if(mode==='up'){const c=await auth.createUserWithEmailAndPassword(e,p);me=c.user;await put({name:n,created:now()})}else await auth.signInWithEmailAndPassword(e,p);msg('')}
+  catch(x){msg(mode==='in'&&/credential|password|user-not/.test(x.code)?'Wrong email or password.':x.message)}
+  $('submit').disabled=false};
+$('logout').onclick=()=>auth.signOut().then(()=>location.reload());
+auth.onAuthStateChanged(u=>{me=u;if(!u){show('auth');return}
+  show('app');$('logout').hidden=false;$('dash').hidden=u.email.toLowerCase()!==String(cfg.adminEmail).toLowerCase();put({})});
+$('dash').onclick=async()=>{const box=$('admin');box.hidden=!box.hidden;if(box.hidden)return;box.textContent='Loading…';
+  try{const rows=(await db.collection('users').get()).docs.map(d=>d.data()),week=Date.now()-7*864e5,sum=k=>rows.reduce((a,r)=>a+(r[k]||0),0);
+    const el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
+    const stats=el('div');stats.className='stats';
+    for(const [label,val] of [['Registered',rows.length],['Active this week',rows.filter(r=>r.lastSeen&&r.lastSeen.toMillis()>week).length],['Cutting sessions',sum('runs')],['Clips made',sum('clips')]]){const d=el('div',label);d.prepend(el('b',val));stats.append(d)}
+    const table=el('table'),row=(cells,t)=>{const tr=el('tr');cells.forEach(c=>tr.append(el(t,c)));table.append(tr)};
+    row(['Name','Email','Clips','Last seen'],'th');
+    rows.sort((a,b)=>(b.clips||0)-(a.clips||0)).forEach(r=>row([r.name||'',r.email,r.clips||0,r.lastSeen?r.lastSeen.toDate().toLocaleDateString():''],'td'));
+    const wrap=el('div');wrap.className='scroll';wrap.append(table);box.textContent='';box.append(stats,wrap);
+  }catch(x){box.textContent='Couldn’t load the dashboard: '+x.message}};
+})();
+</script></body></html>
