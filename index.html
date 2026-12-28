@@ -18,6 +18,7 @@ article div{display:flex;justify-content:space-between;align-items:center;gap:8p
 <label>Clip length<select id="len"><option value="20">20 seconds</option><option value="30" selected>30 seconds</option><option value="40">40 seconds</option></select></label>
 <label>How many clips<select id="count"><option>3</option><option selected>5</option><option>8</option><option>12</option><option>20</option><option>30</option><option>50</option><option value="999">As many highlights as fit</option><option value="all">The whole video, start to end</option></select></label>
 <label>Shape<select id="shape"><option value="">Same as the video</option><option value="v">Vertical 9:16, centre crop (slower)</option></select></label>
+<label>Captions<select id="cap"><option value="">Off</option><option value="pop">Big words, one or two at a time</option><option value="line">Full line at the bottom</option></select></label>
 <button id="go">Cut my clips</button>
 <div id="status" role="status"></div><canvas id="wave" width="1200" height="192" hidden></canvas><button id="all" hidden style="width:100%;margin-top:12px">Save all clips</button><section id="out"></section>
 </main>
@@ -187,10 +188,53 @@ function draw(level,dur,clips){
     const v=level.slice(a,b).reduce((p,q)=>Math.max(p,q),0)/max,t=x/200*dur;
     g.fillStyle=css.getPropertyValue(clips.some(k=>t>=k.start&&t<k.end)?'--hot':'--mute');g.fillRect(x*6,96-v*92,4,Math.max(4,v*184))}
 }
-async function cut(file,clip,vertical,onp){
+let ear=null;
+async function loadEar(){
+  if(ear)return ear;
+  const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/dist/transformers.min.js');
+  T.env.allowLocalModels=false;
+  return ear=await T.pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en_timestamped',{device:'wasm',dtype:'q8',
+    progress_callback:p=>{if(p.status==='progress'&&/onnx$/.test(p.file))say('Getting the caption model… '+Math.round(p.progress)+'%')}});
+}
+async function words(file,clip){
+  const track=await open(file).getPrimaryAudioTrack(),len=clip.end-clip.start,pcm=new Float32Array(Math.ceil(len*16000));
+  for await(const {buffer,timestamp} of new Mediabunny.AudioBufferSink(track).buffers(clip.start,clip.end)){
+    const d=buffer.getChannelData(0),r=buffer.sampleRate,t=timestamp-clip.start;
+    for(let i=Math.max(0,Math.ceil(t*16000));i<pcm.length;i++){const j=Math.floor((i/16000-t)*r);if(j>=d.length)break;if(j>=0)pcm[i]=d[j]}
+  }
+  const out=await ear(pcm,{return_timestamps:'word',chunk_length_s:30,stride_length_s:5});
+  return out.chunks.map(c=>({text:c.text.trim(),start:c.timestamp[0],end:c.timestamp[1]??c.timestamp[0]+.4})).filter(w=>w.text&&!/^[\[(]/.test(w.text));
+}
+function group(list,style){
+  const max=style==='pop'?2:6,out=[];
+  for(const w of list){const g=out[out.length-1];
+    if(g&&g.length<max&&w.start-g[g.length-1].end<.6&&!/[.?!]$/.test(g[g.length-1].text))g.push(w);else out.push([w])}
+  return out;
+}
+function captioner(list,style){
+  const groups=group(list,style),c=document.createElement('canvas'),g=c.getContext('2d');
+  return sample=>{
+    const W=sample.displayWidth,H=sample.displayHeight,t=sample.timestamp;
+    if(c.width!==W||c.height!==H){c.width=W;c.height=H}
+    sample.draw(g,0,0);
+    const now=groups.find(x=>t>=x[0].start&&t<x[x.length-1].end+.15);
+    if(!now)return c;
+    const pop=style==='pop',text=w=>pop?w.text.toUpperCase():w.text;
+    let size=Math.round(Math.min(W,H)*(pop?.11:.06));
+    const font=()=>g.font='900 '+size+'px system-ui,sans-serif';
+    font();
+    const full=()=>g.measureText(now.map(text).join(' ')).width;
+    if(full()>W*.9){size=Math.floor(size*W*.9/full());font()}
+    g.lineJoin='round';g.lineWidth=size*.22;g.strokeStyle='#000';g.textBaseline='middle';g.textAlign='left';
+    let x=(W-full())/2;const y=H*(pop?.68:.88);
+    for(const w of now){g.strokeText(text(w),x,y);g.fillStyle=pop&&t>=w.start&&t<w.end?'#ffd400':'#fff';g.fillText(text(w),x,y);x+=g.measureText(text(w)+' ').width}
+    return c;
+  };
+}
+async function cut(file,clip,vertical,onp,process){
   const M=Mediabunny,target=new M.BufferTarget();
   const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target});
-  const conv=await M.Conversion.init({input:open(file),output,trim:{start:clip.start,end:clip.end},video:vertical?{width:720,height:1280,fit:'cover'}:{}});
+  const conv=await M.Conversion.init({input:open(file),output,trim:{start:clip.start,end:clip.end},video:{...(vertical?{width:720,height:1280,fit:'cover'}:{}),...(process?{process}:{})}});
   if(!conv.isValid||conv.discardedTracks.length)throw new Error('This browser can’t cut this video format. Try an MP4 file in Chrome.');
   conv.onProgress=onp;await conv.execute();
   return new Blob([target.buffer],{type:'video/mp4'});
@@ -202,7 +246,7 @@ async function save(blob,name,btn){
     else say('Saving isn’t available in this view. Sign in to Claude, or ask for the offline file.');
   }catch(e){say('The clip wasn’t saved. Tap Save to try again.')}
 }
-let made=[];
+let made=[],noCap=false;
 const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
 async function zip(files){
   const parts=[],dir=[];let off=0,size=0;
@@ -230,18 +274,22 @@ $('go').onclick=async()=>{
   $('go').disabled=true;made=[];$('all').hidden=true;$('out').textContent='';urls.forEach(URL.revokeObjectURL);urls=[];
   try{
     if(!window.VideoEncoder)throw new Error('This browser is too old for cutting video. Update it or use Chrome.');
-    say('Listening…');
+    say('Listening…');noCap=false;
     const {dur,level}=await loudness(open(file)),clips=pick(level,dur,+$('len').value,$('count').value);
     draw(level,dur,clips);
+    let style=$('cap').value;
+    if(style){say('Loading captions…');try{await loadEar()}catch(e){console.error(e);style='';noCap=true}}
     for(let i=0;i<clips.length;i++){
       const k=clips[i],label='Cutting clip '+(i+1)+' of '+clips.length;say(label);
-      const blob=await cut(file,k,$('shape').value,p=>say(label+', '+Math.round(p*100)+'%'));
+      let paint;
+      if(style){say('Writing captions for clip '+(i+1)+'…');await new Promise(r=>setTimeout(r,50));paint=captioner(await words(file,k),style)}
+      const blob=await cut(file,k,$('shape').value,p=>say(label+', '+Math.round(p*100)+'%'),paint);
       const art=document.createElement('article'),v=document.createElement('video'),row=document.createElement('div'),t=document.createElement('span'),b=document.createElement('button');
       made.push({name:'clip-'+(i+1)+'.mp4',blob});v.preload='metadata';v.controls=true;v.playsInline=true;v.src=URL.createObjectURL(blob);urls.push(v.src);
       t.textContent=k.kind+', '+fmt(k.start)+' to '+fmt(k.end);b.textContent='Save';b.onclick=()=>save(blob,'clip-'+(i+1)+'.mp4',b);
       row.append(t,b);art.append(v,row);$('out').append(art);
     }
-    say('Done. '+clips.length+(clips.length>1?' clips are ready.':' clip is ready.'));
+    say('Done. '+clips.length+(clips.length>1?' clips are ready.':' clip is ready.')+(noCap?' Captions couldn’t load, so these have none. Go online once and try again.':''));
   }catch(e){say(e.message)}
   $('go').disabled=false;$('all').hidden=!made.length;
 };
