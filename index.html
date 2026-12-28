@@ -21,14 +21,17 @@ article div{display:flex;justify-content:space-between;align-items:center;gap:8p
 <form id="form" class="card">
 <label id="nameRow">Name<input id="name" autocomplete="name"></label>
 <label>Email<input id="email" type="email" autocomplete="email" required></label>
-<label id="passRow">Create password (6 or more characters)<input id="pass" type="password" minlength="6"></label>
+<label id="passRow">Password (6 or more characters)<input id="pass" type="password" minlength="6"></label>
 <button class="wide" id="submit">Create account</button><div id="msg" role="status"></div>
 <button type="button" class="link" id="swap">I already have an account</button><button type="button" class="link" id="forgot">Forgot password?</button>
-<p>Free and unlimited usage</p>
+<p>Free and unlimited usage.</p>
 </form></section>
 <main id="app" hidden>
-<header><div class="brand">Peakcut</div><div><button class="link" id="dash" hidden>Dashboard</button><button class="link" id="logout" hidden>Log out</button></div></header>
+<header><div class="brand">Peakcut</div><div><button class="link" id="dash" hidden>Dashboard</button><button class="link" id="logout" hidden>Log out</button><button class="link" id="del" hidden>Delete account</button></div></header>
 <section id="admin" class="card" hidden></section>
+<form id="delBox" class="card" hidden><b>Delete your account?</b><p>This removes your account and saved details for good. Clips already on your device stay.</p>
+<label>Type your password to confirm<input id="delPass" type="password" autocomplete="current-password" required></label>
+<button id="delYes" style="background:#c81e3a">Delete my account</button><button type="button" class="link" id="delNo">Keep it</button><div id="delMsg" role="status"></div></form>
 <h1>Find your best moments</h1><p>Your video stays on this device.</p><div class="card">
 <label>Video<input type="file" id="file" accept="video/*"></label>
 <label>Clip length<select id="len"><option value="20">20 seconds</option><option value="30" selected>30 seconds</option><option value="40">40 seconds</option></select></label>
@@ -284,9 +287,18 @@ $('form').onsubmit=async ev=>{ev.preventDefault();const e=$('email').value.trim(
   try{if(mode==='up'){const c=await auth.createUserWithEmailAndPassword(e,p);me=c.user;await put({name:n,created:now()})}else await auth.signInWithEmailAndPassword(e,p);msg('')}
   catch(x){msg(mode==='in'&&/credential|password|user-not/.test(x.code)?'Wrong email or password.':x.message)}
   $('submit').disabled=false};
+$('del').onclick=()=>{$('delBox').hidden=false;$('delPass').focus()};
+$('delNo').onclick=()=>{$('delBox').hidden=true;$('delPass').value='';$('delMsg').textContent=''};
+$('delBox').onsubmit=async ev=>{ev.preventDefault();const say2=t=>$('delMsg').textContent=t;
+  if(!navigator.onLine)return say2('Connect to the internet to delete your account.');
+  $('delYes').disabled=true;say2('Deleting…');
+  try{const u=auth.currentUser;
+    await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,$('delPass').value));
+    me=null;await db.collection('users').doc(u.uid).delete();await u.delete();location.reload();
+  }catch(x){me=auth.currentUser;say2(/credential|password/.test(x.code)?'Wrong password.':'Couldn’t delete: '+x.message);$('delYes').disabled=false}};
 $('logout').onclick=()=>auth.signOut().then(()=>location.reload());
 auth.onAuthStateChanged(u=>{me=u;if(!u){show('auth');return}
-  show('app');$('logout').hidden=false;$('dash').hidden=u.email.toLowerCase()!==String(cfg.adminEmail).toLowerCase();put({})});
+  show('app');$('logout').hidden=false;$('del').hidden=false;$('dash').hidden=u.email.toLowerCase()!==String(cfg.adminEmail).toLowerCase();put({})});
 $('dash').onclick=async()=>{const box=$('admin');box.hidden=!box.hidden;if(box.hidden)return;box.textContent='Loading…';
   try{const rows=(await db.collection('users').get()).docs.map(d=>d.data()),week=Date.now()-7*864e5,sum=k=>rows.reduce((a,r)=>a+(r[k]||0),0);
     const el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
