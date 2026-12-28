@@ -278,7 +278,7 @@ $('go').onclick=async()=>{
     const {dur,level}=await loudness(open(file)),clips=pick(level,dur,+$('len').value,$('count').value);
     draw(level,dur,clips);
     let style=$('cap').value;
-    if(style){say('Loading captions…');try{await loadEar()}catch(e){console.error(e);style='';noCap=true}}
+    if(style){say('Loading captions…');try{await loadEar()}catch(e){console.error(e);style='';noCap=e.message||String(e)}}
     for(let i=0;i<clips.length;i++){
       const k=clips[i],label='Cutting clip '+(i+1)+' of '+clips.length;say(label);
       let paint;
@@ -289,8 +289,8 @@ $('go').onclick=async()=>{
       t.textContent=k.kind+', '+fmt(k.start)+' to '+fmt(k.end);b.textContent='Save';b.onclick=()=>save(blob,'clip-'+(i+1)+'.mp4',b);
       row.append(t,b);art.append(v,row);$('out').append(art);
     }
-    say('Done. '+clips.length+(clips.length>1?' clips are ready.':' clip is ready.')+(noCap?' Captions couldn’t load, so these have none. Go online once and try again.':''));
-  }catch(e){say(e.message)}
+    say('Done. '+clips.length+(clips.length>1?' clips are ready.':' clip is ready.')+(noCap?' No captions, because the caption model didn’t load: '+noCap:''));
+  }catch(e){say('Stopped at “'+$('status').textContent+'” Error: '+(e.message||e))}
   $('go').disabled=false;$('all').hidden=!made.length;
 };
 </script><script>if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js')</script></body></html>
