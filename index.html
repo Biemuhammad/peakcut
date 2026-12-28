@@ -139,17 +139,20 @@ const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let dl=null,urls=[];
 if(window.claude)window.claude.use('downloads').then(d=>dl=d);
 const open=f=>new Mediabunny.Input({source:new Mediabunny.BlobSource(f),formats:Mediabunny.ALL_FORMATS});
-async function loudness(input){
+async function loudness(input,keep){
   const track=await input.getPrimaryAudioTrack();
   if(!track)throw new Error('This video has no sound, so there are no loud moments to find.');
   if(!await track.canDecode())throw new Error('This browser can’t read the video’s sound. Try Chrome, or an MP4 file.');
   const dur=await input.computeDuration(),sum=[],n=[];
+  const pcm=keep?new Float32Array(Math.ceil(dur*16000)):null;
   for await(const {buffer,timestamp} of new Mediabunny.AudioBufferSink(track).buffers()){
     const d=buffer.getChannelData(0);
+    if(pcm){const r=buffer.sampleRate;
+      for(let i=Math.max(0,Math.ceil(timestamp*16000));i<pcm.length;i++){const j=Math.floor((i/16000-timestamp)*r);if(j>=d.length)break;if(j>=0)pcm[i]=d[j]}}
     for(let i=0;i<d.length;i+=8){const k=Math.max(0,Math.floor((timestamp+i/buffer.sampleRate)*2));sum[k]=(sum[k]||0)+d[i]*d[i];n[k]=(n[k]||0)+1}
     say('Listening… '+Math.min(100,Math.round(timestamp/dur*100))+'%');
   }
-  return {dur,level:Array.from({length:Math.ceil(dur*2)},(_,i)=>n[i]?Math.sqrt(sum[i]/n[i]):0)};
+  return {dur,pcm,level:Array.from({length:Math.ceil(dur*2)},(_,i)=>n[i]?Math.sqrt(sum[i]/n[i]):0)};
 }
 const KINDS=['Loud moment','Attention grabber','Nonstop energy'];
 function score(level,s,w,mid){
@@ -196,12 +199,8 @@ async function loadEar(){
   return ear=await T.pipeline('automatic-speech-recognition','onnx-community/whisper-tiny.en_timestamped',{device:'wasm',dtype:'q8',
     progress_callback:p=>{if(p.status==='progress'&&/onnx$/.test(p.file))say('Getting the caption model… '+Math.round(p.progress)+'%')}});
 }
-async function words(file,clip){
-  const track=await open(file).getPrimaryAudioTrack(),len=clip.end-clip.start,pcm=new Float32Array(Math.ceil(len*16000));
-  for await(const {buffer,timestamp} of new Mediabunny.AudioBufferSink(track).buffers(clip.start,clip.end)){
-    const d=buffer.getChannelData(0),r=buffer.sampleRate,t=timestamp-clip.start;
-    for(let i=Math.max(0,Math.ceil(t*16000));i<pcm.length;i++){const j=Math.floor((i/16000-t)*r);if(j>=d.length)break;if(j>=0)pcm[i]=d[j]}
-  }
+async function words(all,clip){
+  const pcm=all.slice(Math.floor(clip.start*16000),Math.ceil(clip.end*16000));
   const out=await ear(pcm,{return_timestamps:'word',chunk_length_s:30,stride_length_s:5});
   return out.chunks.map(c=>({text:c.text.trim(),start:c.timestamp[0],end:c.timestamp[1]??c.timestamp[0]+.4})).filter(w=>w.text&&!/^[\[(]/.test(w.text));
 }
@@ -275,14 +274,15 @@ $('go').onclick=async()=>{
   try{
     if(!window.VideoEncoder)throw new Error('This browser is too old for cutting video. Update it or use Chrome.');
     say('Listening…');noCap=false;
-    const {dur,level}=await loudness(open(file)),clips=pick(level,dur,+$('len').value,$('count').value);
+    const {dur,level,pcm}=await loudness(open(file),!!$('cap').value),clips=pick(level,dur,+$('len').value,$('count').value);
     draw(level,dur,clips);
     let style=$('cap').value;
     if(style){say('Loading captions…');try{await loadEar()}catch(e){console.error(e);style='';noCap=e.message||String(e)}}
     for(let i=0;i<clips.length;i++){
       const k=clips[i],label='Cutting clip '+(i+1)+' of '+clips.length;say(label);
       let paint;
-      if(style){say('Writing captions for clip '+(i+1)+'…');await new Promise(r=>setTimeout(r,50));paint=captioner(await words(file,k),style)}
+      if(style){say('Writing captions for clip '+(i+1)+'…');await new Promise(r=>setTimeout(r,50));paint=captioner(await words(pcm,k),style)}
+      say(label+'…');
       const blob=await cut(file,k,$('shape').value,p=>say(label+', '+Math.round(p*100)+'%'),paint);
       const art=document.createElement('article'),v=document.createElement('video'),row=document.createElement('div'),t=document.createElement('span'),b=document.createElement('button');
       made.push({name:'clip-'+(i+1)+'.mp4',blob});v.preload='metadata';v.controls=true;v.playsInline=true;v.src=URL.createObjectURL(blob);urls.push(v.src);
