@@ -13,13 +13,13 @@ button{font:inherit;font-weight:700;background:var(--acc);color:var(--on);border
 article{background:var(--card);border-radius:14px;padding:12px;margin-top:16px}video{width:100%;max-height:60vh;background:#000;border-radius:8px}
 article div{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
 </style></head><body><main>
-<h1>Peakcut</h1><p>Cuts the loudest moments of your video into clips. Your video stays on this device.</p>
+<h1>Peakcut</h1><p>Cuts the most lively moments of your video into clips. Your video stays on this device.</p>
 <label>Video<input type="file" id="file" accept="video/*"></label>
 <label>Clip length<select id="len"><option value="20">20 seconds</option><option value="30" selected>30 seconds</option><option value="40">40 seconds</option></select></label>
-<label>How many clips<select id="count"><option>3</option><option selected>5</option><option>8</option><option>12</option></select></label>
+<label>How many clips<select id="count"><option>3</option><option selected>5</option><option>8</option><option>12</option><option>20</option><option>30</option><option>50</option><option value="999">As many highlights as fit</option><option value="all">The whole video, start to end</option></select></label>
 <label>Shape<select id="shape"><option value="">Same as the video</option><option value="v">Vertical 9:16, centre crop (slower)</option></select></label>
 <button id="go">Cut my clips</button>
-<div id="status" role="status"></div><canvas id="wave" width="1200" height="192" hidden></canvas><section id="out"></section>
+<div id="status" role="status"></div><canvas id="wave" width="1200" height="192" hidden></canvas><button id="all" hidden style="width:100%;margin-top:12px">Save all clips</button><section id="out"></section>
 </main>
 <script>/*!
  * Copyright (c) 2025-present, Vanilagy and contributors
@@ -150,15 +150,35 @@ async function loudness(input){
   }
   return {dur,level:Array.from({length:Math.ceil(dur*2)},(_,i)=>n[i]?Math.sqrt(sum[i]/n[i]):0)};
 }
+const KINDS=['Loud moment','Attention grabber','Nonstop energy'];
+function score(level,s,w,mid){
+  const x=level.slice(s,s+w),top=[...x].sort((a,b)=>b-a).slice(0,Math.ceil(x.length/2));
+  let jump=0;
+  for(let i=s;i<s+x.length;i++){const before=level.slice(Math.max(0,i-4),i);if(before.length)jump=Math.max(jump,level[i]-before.reduce((a,b)=>a+b,0)/before.length)}
+  return [top.reduce((a,b)=>a+b,0)/top.length,jump,x.filter(v=>v>mid*.7).length/x.length];
+}
 function pick(level,dur,len,count){
-  const w=len*2,c=[];
-  for(let s=0;s+w<=level.length;s+=2){const top=level.slice(s,s+w).sort((a,b)=>b-a).slice(0,w/2);c.push({s,score:top.reduce((a,b)=>a+b,0)})}
-  c.sort((a,b)=>b.score-a.score);
-  const got=[];
-  for(const x of c){if(got.length>=count)break;if(got.every(g=>Math.abs(g.s-x.s)>=w+4))got.push(x)}
-  if(!got.length)got.push({s:0});
-  return got.map(({s})=>{let best=s;for(let i=Math.max(0,s-4);i<=s+2&&i<level.length;i++)if(level[i]<level[best])best=i;
-    return {start:best/2,end:Math.min(dur,best/2+len)}}).sort((a,b)=>a.start-b.start);
+  const w=len*2,heard=level.filter(v=>v>0).sort((a,b)=>a-b),mid=heard[Math.floor(heard.length/2)]||0,c=[];
+  for(let s=0;s+w<=level.length;s+=2)c.push({s,v:score(level,s,w,mid)});
+  const ranked=KINDS.map((_,t)=>[...c].sort((a,b)=>b.v[t]-a.v[t]));
+  if(count==='all'){
+    const out=[];
+    for(let t=0;t<dur;t+=len){
+      if(dur-t<5&&out.length)break;
+      const s=Math.round(t*2),v=score(level,s,w,mid);
+      const rank=v.map((n,k)=>c.filter(x=>x.v[k]<n).length),best=rank.indexOf(Math.max(...rank));
+      out.push({start:t,end:Math.min(dur,t+len),kind:KINDS[best]});
+    }
+    return out;
+  }
+  const got=[],at=[0,0,0];
+  for(let turn=0;got.length<+count&&at.some((n,t)=>n<ranked[t].length);turn++){
+    const t=turn%3;
+    while(at[t]<ranked[t].length){const x=ranked[t][at[t]++];if(got.every(g=>Math.abs(g.s-x.s)>=w+4)){got.push({s:x.s,kind:KINDS[t]});break}}
+  }
+  if(!got.length)got.push({s:0,kind:KINDS[0]});
+  return got.map(({s,kind})=>{let best=s;for(let i=Math.max(0,s-4);i<=s+2&&i<level.length;i++)if(level[i]<level[best])best=i;
+    return {start:best/2,end:Math.min(dur,best/2+len),kind}}).sort((a,b)=>a.start-b.start);
 }
 function draw(level,dur,clips){
   const c=$('wave'),g=c.getContext('2d'),css=getComputedStyle(document.documentElement),max=level.reduce((a,b)=>Math.max(a,b),.001);
@@ -170,7 +190,7 @@ function draw(level,dur,clips){
 async function cut(file,clip,vertical,onp){
   const M=Mediabunny,target=new M.BufferTarget();
   const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target});
-  const conv=await M.Conversion.init({input:open(file),output,trim:clip,video:vertical?{width:720,height:1280,fit:'cover'}:{}});
+  const conv=await M.Conversion.init({input:open(file),output,trim:{start:clip.start,end:clip.end},video:vertical?{width:720,height:1280,fit:'cover'}:{}});
   if(!conv.isValid||conv.discardedTracks.length)throw new Error('This browser can’t cut this video format. Try an MP4 file in Chrome.');
   conv.onProgress=onp;await conv.execute();
   return new Blob([target.buffer],{type:'video/mp4'});
@@ -182,25 +202,47 @@ async function save(blob,name,btn){
     else say('Saving isn’t available in this view. Sign in to Claude, or ask for the offline file.');
   }catch(e){say('The clip wasn’t saved. Tap Save to try again.')}
 }
+let made=[];
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+async function zip(files){
+  const parts=[],dir=[];let off=0,size=0;
+  const rec=a=>{const b=[];for(const [v,n] of a)for(let i=0;i<n;i++)b.push((v>>>(8*i))&255);return new Uint8Array(b)};
+  for(const f of files){
+    const data=new Uint8Array(await f.blob.arrayBuffer()),name=new TextEncoder().encode(f.name);let c=~0;
+    for(let i=0;i<data.length;i++)c=CRC[(c^data[i])&255]^(c>>>8);
+    c=~c>>>0;
+    const meta=[[20,2],[0,2],[0,2],[0,2],[33,2],[c,4],[data.length,4],[data.length,4],[name.length,2],[0,2]];
+    parts.push(rec([[0x04034b50,4],...meta]),name,f.blob);
+    const d=rec([[0x02014b50,4],[20,2],...meta,[0,2],[0,2],[0,2],[0,4],[off,4]]);
+    dir.push(d,name);size+=d.length+name.length;off+=30+name.length+data.length;
+  }
+  return new Blob([...parts,...dir,rec([[0x06054b50,4],[0,4],[files.length,2],[files.length,2],[size,4],[off,4],[0,2]])],{type:'application/zip'});
+}
+$('all').onclick=async()=>{
+  $('all').disabled=true;say('Packing your clips…');
+  try{await save(await zip(made),'peakcut-clips.zip');say('Clips packed into peakcut-clips.zip.')}
+  catch(e){say('Couldn’t pack all the clips. Save them one at a time.')}
+  $('all').disabled=false;
+};
 $('go').onclick=async()=>{
   const file=$('file').files[0];
   if(!file)return say('Choose a video first.');
-  $('go').disabled=true;$('out').textContent='';urls.forEach(URL.revokeObjectURL);urls=[];
+  $('go').disabled=true;made=[];$('all').hidden=true;$('out').textContent='';urls.forEach(URL.revokeObjectURL);urls=[];
   try{
     if(!window.VideoEncoder)throw new Error('This browser is too old for cutting video. Update it or use Chrome.');
     say('Listening…');
-    const {dur,level}=await loudness(open(file)),clips=pick(level,dur,+$('len').value,+$('count').value);
+    const {dur,level}=await loudness(open(file)),clips=pick(level,dur,+$('len').value,$('count').value);
     draw(level,dur,clips);
     for(let i=0;i<clips.length;i++){
       const k=clips[i],label='Cutting clip '+(i+1)+' of '+clips.length;say(label);
       const blob=await cut(file,k,$('shape').value,p=>say(label+', '+Math.round(p*100)+'%'));
       const art=document.createElement('article'),v=document.createElement('video'),row=document.createElement('div'),t=document.createElement('span'),b=document.createElement('button');
-      v.controls=true;v.playsInline=true;v.src=URL.createObjectURL(blob);urls.push(v.src);
-      t.textContent=fmt(k.start)+' to '+fmt(k.end);b.textContent='Save';b.onclick=()=>save(blob,'clip-'+(i+1)+'.mp4',b);
+      made.push({name:'clip-'+(i+1)+'.mp4',blob});v.preload='metadata';v.controls=true;v.playsInline=true;v.src=URL.createObjectURL(blob);urls.push(v.src);
+      t.textContent=k.kind+', '+fmt(k.start)+' to '+fmt(k.end);b.textContent='Save';b.onclick=()=>save(blob,'clip-'+(i+1)+'.mp4',b);
       row.append(t,b);art.append(v,row);$('out').append(art);
     }
     say('Done. '+clips.length+(clips.length>1?' clips are ready.':' clip is ready.'));
   }catch(e){say(e.message)}
-  $('go').disabled=false;
+  $('go').disabled=false;$('all').hidden=!made.length;
 };
 </script><script>if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js')</script></body></html>
