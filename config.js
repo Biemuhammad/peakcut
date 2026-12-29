@@ -1,5 +1,5 @@
 window.PEAKCUT = {
-  adminEmail: 'slhbmuhammad@gmail.com',
+  adminEmail: 'peakcutapp@gmail.com',
   firebase: {
     apiKey: 'AIzaSyDXZwd2E83F-Tne_ScXwrK_iMptnxAEXyQ',
     authDomain: 'peakcut-c27fa.firebaseapp.com',
